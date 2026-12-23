@@ -1,0 +1,137 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-windows:
+    name: Build Windows (x86_64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Stage Windows artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/vpn-pill.exe dist/vpn-pill-windows-x86_64.exe
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifact
+          path: dist/vpn-pill-windows-x86_64.exe
+
+  build-macos:
+    name: Build macOS Universal (Apple Silicon + Intel)
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build Apple Silicon binary (aarch64-apple-darwin)
+        run: cargo build --release --target aarch64-apple-darwin
+
+      - name: Build Intel binary (x86_64-apple-darwin)
+        run: cargo build --release --target x86_64-apple-darwin
+
+      - name: Package Universal .app (.zip & .dmg)
+        run: |
+          chmod +x scripts/package_macos.sh
+          ./scripts/package_macos.sh --from-targets
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-artifacts
+          path: |
+            dist/VPN-Pill-macos-universal.zip
+            dist/VPN-Pill-macos-universal.dmg
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Determine release tag
+        id: release_tag
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_tag.outputs.tag }}
+          name: VPN Pill ${{ steps.release_tag.outputs.tag }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          body: |
+            ## VPN Pill ${{ steps.release_tag.outputs.tag }}
+
+            Компактный плавающий виджет поверх всех окон для мониторинга внешнего IPv4-адреса и статуса VPN в реальном времени.
+
+            ### Файлы релиза
+            - **Windows 10 / 11 (x64):** `vpn-pill-windows-x86_64.exe`
+            - **macOS 12 Monterey – macOS 26 Tahoe (Universal: Apple Silicon + Intel):** `VPN-Pill-macos-universal.dmg` или `VPN-Pill-macos-universal.zip`
+
+            ### Первый запуск на macOS (обход Gatekeeper)
+            Поскольку приложение не подписано платным сертификатом Apple Developer ID, после переноса `VPN Pill.app` в `/Applications` выполните в терминале:
+            ```bash
+            xattr -cr "/Applications/VPN Pill.app"
+            ```
+          files: |
+            release-assets/vpn-pill-windows-x86_64.exe
+            release-assets/VPN-Pill-macos-universal.zip
+            release-assets/VPN-Pill-macos-universal.dmg
+            release-assets/SHA256SUMS.txt

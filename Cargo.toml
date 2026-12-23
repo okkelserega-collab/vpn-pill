@@ -1,0 +1,25 @@
+[package]
+name = "vpn-pill"
+version = "1.0.0"
+edition = "2021"
+description = "Compact cross-platform floating pill widget displaying external IP and VPN status"
+license = "MIT"
+
+[dependencies]
+eframe = "0.32"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "system-proxy", "socks"] }
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+ipconfig = "0.3"
+
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+if-addrs = "0.16"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
