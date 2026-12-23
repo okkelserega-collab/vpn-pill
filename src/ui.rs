@@ -16,10 +16,19 @@ pub const PILL_HEIGHT: f32 = 42.0;
 const PILL_ROUNDING: u8 = 20;
 const COPIED_TOAST_DURATION: Duration = Duration::from_millis(1500);
 
-// Dark Glassmorphism palette
-const GLASS_BG: Color32 = Color32::from_rgba_unmultiplied(20, 20, 25, 220);
-const BORDER_IDLE: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 34);
-const BORDER_HOVER: Color32 = Color32::from_rgba_unmultiplied(150, 195, 255, 130);
+// Dark Glassmorphism palette (from_rgba_unmultiplied is non-const in epaint 0.32)
+fn glass_bg() -> Color32 {
+    Color32::from_rgba_unmultiplied(20, 20, 25, 220)
+}
+fn border_idle() -> Color32 {
+    Color32::from_rgba_unmultiplied(255, 255, 255, 34)
+}
+fn border_hover() -> Color32 {
+    Color32::from_rgba_unmultiplied(150, 195, 255, 130)
+}
+fn text_separator() -> Color32 {
+    Color32::from_rgba_unmultiplied(255, 255, 255, 64)
+}
 
 const STATUS_GREEN: Color32 = Color32::from_rgb(0, 230, 118); // #00E676
 const STATUS_RED: Color32 = Color32::from_rgb(255, 82, 82); // #FF5252
@@ -27,7 +36,6 @@ const STATUS_YELLOW: Color32 = Color32::from_rgb(255, 215, 64); // #FFD740
 
 const TEXT_PRIMARY: Color32 = Color32::from_rgb(242, 244, 248);
 const TEXT_SECONDARY: Color32 = Color32::from_rgb(176, 182, 196);
-const TEXT_SEPARATOR: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 64);
 
 pub struct VpnPillApp {
     state: Arc<Mutex<NetworkState>>,
@@ -87,9 +95,9 @@ impl eframe::App for VpnPillApp {
         }
 
         let border_color = if is_hovered {
-            BORDER_HOVER
+            border_hover()
         } else {
-            BORDER_IDLE
+            border_idle()
         };
 
         let mut start_drag = false;
@@ -101,9 +109,9 @@ impl eframe::App for VpnPillApp {
             .frame(Frame::NONE.inner_margin(Margin::same(1)))
             .show(ctx, |ui| {
                 let pill_frame = Frame::NONE
-                    .fill(GLASS_BG)
+                    .fill(glass_bg())
                     .corner_radius(CornerRadius::same(PILL_ROUNDING))
-                    .stroke(Stroke::new(1.2, border_color))
+                    .stroke(Stroke::new(1.2_f32, border_color))
                     .inner_margin(Margin::symmetric(14, 0));
 
                 pill_frame.show(ui, |ui| {
@@ -148,7 +156,7 @@ impl eframe::App for VpnPillApp {
                             egui::Label::new(
                                 RichText::new("|")
                                     .font(FontId::proportional(13.0))
-                                    .color(TEXT_SEPARATOR),
+                                    .color(text_separator()),
                             )
                             .selectable(false),
                         );
@@ -313,7 +321,7 @@ fn draw_icon_button(ui: &mut Ui, kind: IconKind, spinning: bool) -> egui::Respon
     match kind {
         IconKind::Close => {
             let d = 3.6;
-            let stroke = Stroke::new(1.5, fg);
+            let stroke = Stroke::new(1.5_f32, fg);
             painter.line_segment(
                 [pos2(center.x - d, center.y - d), pos2(center.x + d, center.y + d)],
                 stroke,
@@ -357,7 +365,7 @@ fn draw_refresh_arrow(
         ));
     }
 
-    let stroke = Stroke::new(1.4, color);
+    let stroke = Stroke::new(1.4_f32, color);
     painter.add(Shape::line(points, stroke));
 
     // Draw small arrowhead at the end of the arc.
